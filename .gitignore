@@ -13,6 +13,7 @@ downloads/*
 # Environment and local configuration
 .env
 .env.*
+!.env.example
 *.local
 cookies*.txt
 .cookies/

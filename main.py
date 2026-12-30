@@ -30,6 +30,18 @@ class VideoRequest(BaseModel):
     quality: str = "1080"
 
 
+@app.get("/api/status")
+def status():
+    cookie_file = os.getenv("YOUTUBE_COOKIES_FILE", "").strip()
+    configured_cookie = bool(cookie_file and Path(cookie_file).expanduser().is_file())
+    browser = os.getenv("YOUTUBE_COOKIES_FROM_BROWSER", "").strip().lower()
+    return {
+        "authenticated": configured_cookie or bool(browser),
+        "cookie_file_configured": configured_cookie,
+        "browser_configured": bool(browser),
+    }
+
+
 def make_windows_compatible_mp4(source: Path) -> None:
     if source.suffix.lower() != ".mp4":
         return
@@ -109,8 +121,6 @@ def youtube_auth_options() -> dict:
         return {}
 
     browser = os.getenv("YOUTUBE_COOKIES_FROM_BROWSER", "").strip().lower()
-    if not browser and os.name == "nt":
-        browser = "chrome"
     if browser:
         allowed_browsers = {
             "brave",
@@ -181,13 +191,34 @@ def download(req: VideoRequest):
             ydl.extract_info(req.url, download=True)
     except Exception as e:
         message = str(e)
-        if "Sign in to confirm" in message or "bot" in message.lower():
+        bot_check = "Sign in to confirm" in message or "bot" in message.lower()
+        if bot_check:
+            fallback_opts = {
+                **opts,
+                "extractor_args": {
+                    "youtube": {
+                        "player_client": ["ios", "android", "web"],
+                        "player_skip": ["webpage"],
+                    }
+                },
+            }
+            try:
+                with yt_dlp.YoutubeDL(fallback_opts) as ydl:
+                    ydl.extract_info(req.url, download=True)
+            except Exception:
+                pass
+            else:
+                message = ""
+
+        if message and bot_check:
             message = (
-                "YouTube requires browser authentication. Close Chrome/Edge, "
-                "sign in to YouTube in that browser, or set "
-                "YOUTUBE_COOKIES_FILE to a Netscape cookies.txt file."
+                "YouTube bot-check protection could not be bypassed. "
+                "Set YOUTUBE_COOKIES_FILE to a Netscape cookies.txt export "
+                "from a signed-in browser, or set "
+                "YOUTUBE_COOKIES_FROM_BROWSER to chrome, edge, or firefox "
+                "and close the browser while downloading."
             )
-        elif "Could not copy" in message:
+        elif message and "Could not copy" in message:
             message = (
                 "Browser cookies could not be read. Close Chrome/Edge and "
                 "retry, or set YOUTUBE_COOKIES_FILE to an exported "
