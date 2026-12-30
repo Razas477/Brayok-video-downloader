@@ -100,6 +100,34 @@ def make_windows_compatible_mp4(source: Path) -> None:
     os.replace(temporary, source)
 
 
+def youtube_auth_options() -> dict:
+    cookie_file = os.getenv("YOUTUBE_COOKIES_FILE", "").strip()
+    if cookie_file:
+        cookie_path = Path(cookie_file).expanduser()
+        if cookie_path.is_file():
+            return {"cookiefile": str(cookie_path)}
+        return {}
+
+    browser = os.getenv("YOUTUBE_COOKIES_FROM_BROWSER", "").strip().lower()
+    if not browser and os.name == "nt":
+        browser = "chrome"
+    if browser:
+        allowed_browsers = {
+            "brave",
+            "chrome",
+            "chromium",
+            "edge",
+            "firefox",
+            "opera",
+            "safari",
+            "vivaldi",
+        }
+        if browser in allowed_browsers:
+            return {"cookiesfrombrowser": (browser,)}
+
+    return {}
+
+
 @app.post("/api/download")
 def download(req: VideoRequest):
     file_id = str(uuid.uuid4())[:8]
@@ -111,6 +139,7 @@ def download(req: VideoRequest):
         "extractor_retries": 5,
         "socket_timeout": 30,
         "js_runtimes": {"node": {}},
+        **youtube_auth_options(),
     }
 
     if req.audio_only:
@@ -151,7 +180,20 @@ def download(req: VideoRequest):
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.extract_info(req.url, download=True)
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e)[:200])
+        message = str(e)
+        if "Sign in to confirm" in message or "bot" in message.lower():
+            message = (
+                "YouTube requires browser authentication. Close Chrome/Edge, "
+                "sign in to YouTube in that browser, or set "
+                "YOUTUBE_COOKIES_FILE to a Netscape cookies.txt file."
+            )
+        elif "Could not copy" in message:
+            message = (
+                "Browser cookies could not be read. Close Chrome/Edge and "
+                "retry, or set YOUTUBE_COOKIES_FILE to an exported "
+                "Netscape cookies.txt file."
+            )
+        raise HTTPException(status_code=400, detail=message[:300])
 
     for name in os.listdir(DOWNLOAD_DIR):
         if name.startswith(file_id):

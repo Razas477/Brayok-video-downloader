@@ -16,6 +16,23 @@ uvicorn main:app --host 0.0.0.0 --port $PORT
 
 The backend needs Python 3.10+, ffmpeg, Node.js, and `requirements.txt`.
 
+## YouTube bot-check protection
+
+For local use, export your signed-in browser cookies to a Netscape-format file:
+
+```text
+YOUTUBE_COOKIES_FILE=C:\path\to\cookies.txt
+```
+
+Restart the backend after setting the variable. Alternatively, read cookies directly from a supported local browser:
+
+```text
+YOUTUBE_COOKIES_FROM_BROWSER=chrome
+```
+
+Supported browser names include `chrome`, `edge`, `firefox`, `brave`, `chromium`, `opera`, `vivaldi`, and `safari`.
+Do not commit the cookies file or environment values to GitHub. On a hosted backend, use an encrypted environment secret and a cookie file prepared from an account that is permitted to access the videos.
+
 ## Connect the frontend
 
 Set the backend URL for testing in browser developer tools:
